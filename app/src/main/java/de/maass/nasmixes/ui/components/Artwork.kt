@@ -47,10 +47,12 @@ fun Artwork(
     seed: String = path.orEmpty(),
     iconSize: Dp = 28.dp,
 ) {
+    // a cover file can vanish (cleanup, storage cleared) – then draw the placeholder instead of nothing
+    val existing = remember(path) { path?.takeIf { File(it).exists() } }
     Box(modifier.clip(shape), contentAlignment = Alignment.Center) {
-        if (path != null) {
+        if (existing != null) {
             AsyncImage(
-                model = File(path),
+                model = File(existing),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

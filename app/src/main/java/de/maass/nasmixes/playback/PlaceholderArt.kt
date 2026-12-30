@@ -8,12 +8,11 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.net.Uri
 import android.util.Log
-import de.maass.nasmixes.R
 import java.io.File
 import kotlin.math.absoluteValue
 
 /**
- * Cover for tracks without embedded artwork: the same gradient + music note the app draws itself,
+ * Cover for tracks without embedded artwork: the same gradient the app draws itself,
  * rendered once per palette into a PNG. System surfaces (media notification, lock screen,
  * Quick Settings player, Bluetooth) need a real image; without one they show an empty tile.
  */
@@ -28,7 +27,7 @@ object PlaceholderArt {
         0xFFF7971E to 0xFFFFD200,
     )
 
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val SIZE = 720
     private var dir: File? = null
 
@@ -38,9 +37,10 @@ object PlaceholderArt {
     @Synchronized
     fun init(context: Context) {
         val d = File(context.filesDir, "art").apply { mkdirs() }
+        d.listFiles()?.filter { !it.name.startsWith("placeholder_v${VERSION}_") }?.forEach { it.delete() }
         palettes.indices.forEach { i ->
             val f = File(d, name(i))
-            if (!f.exists()) runCatching { render(context, i, f) }.onFailure { Log.w("PlaceholderArt", "render $i", it) }
+            if (!f.exists()) runCatching { render(i, f) }.onFailure { Log.w("PlaceholderArt", "render $i", it) }
         }
         dir = d
     }
@@ -53,7 +53,7 @@ object PlaceholderArt {
 
     private fun name(i: Int) = "placeholder_v${VERSION}_$i.png"
 
-    private fun render(context: Context, i: Int, target: File) {
+    private fun render(i: Int, target: File) {
         val (from, to) = palettes[i]
         val bmp = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -61,13 +61,8 @@ object PlaceholderArt {
             shader = LinearGradient(0f, 0f, SIZE.toFloat(), SIZE.toFloat(), from.toInt(), to.toInt(), Shader.TileMode.CLAMP)
         }
         canvas.drawRect(0f, 0f, SIZE.toFloat(), SIZE.toFloat(), paint)
-        // note at ~36% of the side, centred: also survives the circular / rounded crops of system UI
-        val note = context.getDrawable(R.drawable.ic_stat_music)!!.mutate()
-        val n = (SIZE * 0.36f).toInt()
-        val o = (SIZE - n) / 2
-        note.setBounds(o, o, o + n, o + n)
-        note.setTint(0xD9FFFFFF.toInt())
-        note.draw(canvas)
+        // No note on purpose: system UI crops the image to a wide strip and scales it up,
+        // so any motif ends up huge behind the title. A calm gradient reads as "cover" everywhere.
         val tmp = File(target.parentFile, target.name + ".part")
         tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         tmp.renameTo(target)
