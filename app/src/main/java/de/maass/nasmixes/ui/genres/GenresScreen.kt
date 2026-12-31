@@ -1,5 +1,11 @@
 package de.maass.nasmixes.ui.genres
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Switch
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -59,6 +65,8 @@ fun GenresScreen(
     val genres by vm.genres.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val syncing by vm.syncRunning.collectAsStateWithLifecycle()
+    val plan by vm.plan.collectAsStateWithLifecycle()
+    val noOwnMix by vm.noOwnMix.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize()) {
@@ -74,10 +82,9 @@ fun GenresScreen(
         ) {
             Text(
                 if (selected.isEmpty())
-                    "Wähle die Genres für deine täglichen Mixe. Ohne Auswahl werden die vier größten Genres verwendet."
+                    "Wähle die Genres für deine Mixe. Ohne Auswahl werden die vier größten Genres verwendet."
                 else
-                    "Aus jedem gewählten Genre entsteht täglich ein Mix von ca. einer Stunde" +
-                        if (selected.size > 1) " – plus „Dein Mix“ aus allen zusammen." else ".",
+                    "Aus den gewählten Genres entstehen Mixe von ca. einer Stunde – Genres mit mehr Musik bekommen mehr.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -129,6 +136,44 @@ fun GenresScreen(
                             )
                         }
                 }
+            }
+            plan?.takeIf { it.genres.isNotEmpty() }?.let { p ->
+                Spacer(Modifier.height(24.dp))
+                Text("Nächste Neuerstellung", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Mit „Eigene Mixe“ aus bekommt ein Genre keinen eigenen Mix, seine Titel landen aber weiter in „Dein Mix“.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                p.genres.forEach { g ->
+                    val n = p.ownMixes[g] ?: 0
+                    val enabled = g !in noOwnMix
+                    ListItem(
+                        headlineContent = { Text(g) },
+                        supportingContent = {
+                            Text(
+                                when {
+                                    !enabled && p.combined -> "Nur in „Dein Mix“"
+                                    !enabled -> "Kein Mix"
+                                    n == 1 -> "1 eigener Mix"
+                                    else -> "$n eigene Mixe"
+                                }
+                            )
+                        },
+                        trailingContent = {
+                            // the whole row toggles (bigger touch target, one accessibility node)
+                            Switch(checked = enabled, onCheckedChange = null)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.toggleable(value = enabled, role = Role.Switch) { vm.setOwnMix(g, it) },
+                    )
+                }
+                ListItem(
+                    headlineContent = { Text("„Dein Mix“") },
+                    supportingContent = { Text(if (p.combined) "Alle Genres zusammen" else "Aus (in den Einstellungen)") },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
             }
             Spacer(Modifier.height(24.dp))
         }

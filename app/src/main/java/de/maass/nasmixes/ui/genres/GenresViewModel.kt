@@ -1,5 +1,7 @@
 package de.maass.nasmixes.ui.genres
 
+import kotlinx.coroutines.flow.combine
+import de.maass.nasmixes.domain.MixPlan
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,6 +31,16 @@ class GenresViewModel @Inject constructor(
 
     val selected: StateFlow<Set<String>> = settings.mix.map { it.selectedGenres }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    /** Preview of the next refresh, recomputed whenever settings or the library change. */
+    val plan: StateFlow<MixPlan?> = combine(settings.mix, trackDao.genreStats()) { m, stats ->
+        MixPlan.of(stats.map { it.genre to it.totalDurationMs }, m.selectedGenres, m.noOwnMix, m.mixCount, m.combinedMix)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val noOwnMix: StateFlow<Set<String>> = settings.mix.map { it.noOwnMix }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    fun setOwnMix(genre: String, enabled: Boolean) = viewModelScope.launch { settings.setOwnMix(genre, enabled) }
 
     val syncRunning = scheduler.state.map { it.running }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)

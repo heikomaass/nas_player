@@ -93,6 +93,7 @@ flowchart TB
     subgraph domain["domain/ — reine Logik, ohne Android"]
         direction LR
         MixGenerator
+        MixPlan
         MixAllocation
         GenreNormalizer
         MixText
@@ -121,7 +122,7 @@ flowchart TB
 | `data/db` | Lokale Datenbank: Titel, Genres, Playlists | `Entities.kt`, `Daos.kt`, `AppDatabase.kt` |
 | `data/smb` | Zugriff auf die Samba-Freigabe, Verschlüsselungsprüfung, Netzwerk-Berechtigung | `SmbSource.kt`, `SmbMediaDataSource.kt`, `LocalNetworkAccess.kt` |
 | `data/settings` | Einstellungen und verschlüsseltes Passwort | `SettingsRepository.kt`, `CredentialCipher.kt` |
-| `domain` | Mix-Algorithmus, Verteilung der Mixe auf Genres und Genre-Erkennung, ohne Android-Abhängigkeiten (Unit-Tests) | `MixGenerator.kt`, `MixAllocation.kt`, `GenreNormalizer.kt`, `MixText.kt` |
+| `domain` | Mix-Algorithmus, Planung und Verteilung der Mixe auf Genres, Genre-Erkennung, ohne Android-Abhängigkeiten (Unit-Tests) | `MixGenerator.kt`, `MixPlan.kt`, `MixAllocation.kt`, `GenreNormalizer.kt`, `MixText.kt` |
 | `work` | Sync-Ablauf, Scannen, Herunterladen, Playlists bearbeiten, Likes | `SyncWorker.kt`, `LibraryScanner.kt`, `Downloader.kt`, `MixRepository.kt`, `PlaylistEditor.kt`, `LikesRepository.kt` |
 | `playback` | Player-Dienst, Verbindung der Oberfläche zum Player, Ersatz-Cover | `PlaybackService.kt`, `PlayerConnection.kt`, `ActiveQueue.kt`, `PlaceholderArt.kt` |
 | `ui` | Bildschirme, ViewModels, Gesten, Theme | `AppRoot.kt`, `*Screen.kt`, `*ViewModel.kt` |
@@ -296,7 +297,7 @@ sequenceDiagram
     end
 
     W->>M: generateMixes(Einstellungen, neue Generation)
-    M->>M: MixAllocation: Mixe pro Genre nach Musikmenge
+    M->>M: MixPlan: Genres, eigene Mixe pro Genre (MixAllocation), „Dein Mix“ ja/nein
     loop pro geplantem Mix (+ „Dein Mix“)
         M->>DB: Kandidaten des Genres
         M->>G: generate(Kandidaten)
@@ -323,9 +324,13 @@ sequenceDiagram
 
 ### Wie viele Mixe pro Genre?
 
-Die Zahl der Mixe pro Neuerstellung ist einstellbar (4, 6, 8 oder 12, Standard 8). `MixAllocation` (in `domain/`, mit Unit-Tests) verteilt sie nach der Musikmenge der Genres:
+Die Zahl der Mixe pro Neuerstellung ist einstellbar (4, 6, 8 oder 12, Standard 8). `MixPlan` (in `domain/`) legt fest, was die nächste Neuerstellung anlegt. Der Genres-Bildschirm zeigt genau diesen Plan als Vorschau an.
 
-1. Jedes gewählte Genre mit Musik bekommt einen Mix, auch wenn das die Zahl übersteigt.
+- **Welche Genres:** die Auswahl auf dem Genres-Bildschirm, ohne Auswahl die vier größten (ohne „Unbekannt“).
+- **Eigene Mixe aus:** Pro Genre lässt sich „Eigene Mixe“ abschalten (`MixSettings.noOwnMix`). Das Genre bekommt dann keinen eigenen Mix, seine Titel kommen aber weiter in „Dein Mix“. Hat kein Genre eigene Mixe, wird „Dein Mix“ in jedem Fall angelegt.
+- **Wie viele pro Genre:** `MixAllocation` verteilt die Mixe auf die Genres mit eigenen Mixen:
+
+1. Jedes dieser Genres mit Musik bekommt einen Mix, auch wenn das die Zahl übersteigt.
 2. Die übrigen Mixe werden einzeln vergeben, jeweils an das Genre mit der meisten Musik pro bisherigem Mix (D'Hondt-Verfahren, wie bei der Sitzverteilung im Parlament).
 3. Ein Genre bekommt höchstens so viele Mixe, wie es volle Stunden Musik hat. So wiederholen sich die Titel nicht einfach.
 
@@ -459,7 +464,7 @@ flowchart TB
 
     Root --> NavHost{{"NavHost"}}
     NavHost --> Home["HomeRoute<br/>Deine Mixe · Schnellauswahl<br/>Deine Likes · Behalten"]
-    NavHost --> Genres["GenresRoute<br/>Genre-Chips · Mix erstellen<br/>Neu mischen"]
+    NavHost --> Genres["GenresRoute<br/>Genre-Chips · Vorschau mit „Eigene Mixe“<br/>Einmal-Mix · Neu mischen"]
     NavHost --> Settings["SettingsRoute<br/>SMB-Zugang · Verbindungstest<br/>Intervall · Speicher"]
     NavHost --> Playlist["PlaylistRoute(id)<br/>Titelliste · Anpinnen · Löschen"]
 
@@ -542,4 +547,4 @@ flowchart LR
 | Hintergrund | WorkManager, Live Updates (`ProgressStyle`) für den Fortschritt |
 | Netzwerk | smbj 0.15 (SMB 2/3) |
 | Abhängigkeiten | Hilt 2.61 |
-| Tests | JUnit für `MixGenerator`, `MixAllocation` und `GenreNormalizer` (`app/src/test/`) |
+| Tests | JUnit für `MixGenerator`, `MixPlan`, `MixAllocation` und `GenreNormalizer` (`app/src/test/`) |

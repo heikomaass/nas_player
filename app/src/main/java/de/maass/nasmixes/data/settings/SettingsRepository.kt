@@ -33,6 +33,8 @@ data class SmbSettings(
 
 data class MixSettings(
     val selectedGenres: Set<String> = emptySet(),
+    /** Genres that get no mix of their own; their tracks still go into "Dein Mix". */
+    val noOwnMix: Set<String> = emptySet(),
     val refreshIntervalHours: Int = 24,
     val wifiOnly: Boolean = true,
     val chargingOnly: Boolean = false,
@@ -62,6 +64,7 @@ class SettingsRepository @Inject constructor(
         val DOMAIN = stringPreferencesKey("smb_domain")
         val REQUIRE_ENC = booleanPreferencesKey("smb_require_encryption")
         val GENRES = stringSetPreferencesKey("genres")
+        val NO_OWN_MIX = stringSetPreferencesKey("no_own_mix")
         val INTERVAL = intPreferencesKey("refresh_hours")
         val WIFI = booleanPreferencesKey("wifi_only")
         val CHARGING = booleanPreferencesKey("charging_only")
@@ -80,6 +83,7 @@ class SettingsRepository @Inject constructor(
     val mix: Flow<MixSettings> = data.map {
         MixSettings(
             selectedGenres = it[K.GENRES] ?: emptySet(),
+            noOwnMix = it[K.NO_OWN_MIX] ?: emptySet(),
             refreshIntervalHours = it[K.INTERVAL] ?: 24,
             wifiOnly = it[K.WIFI] ?: true,
             chargingOnly = it[K.CHARGING] ?: false,
@@ -124,6 +128,11 @@ class SettingsRepository @Inject constructor(
     }
 
     suspend fun setSelectedGenres(genres: Set<String>) = context.dataStore.edit { it[K.GENRES] = genres }
+
+    suspend fun setOwnMix(genre: String, enabled: Boolean) = context.dataStore.edit {
+        val current = it[K.NO_OWN_MIX] ?: emptySet()
+        it[K.NO_OWN_MIX] = if (enabled) current - genre else current + genre
+    }
 
     suspend fun saveMixSettings(m: MixSettings) = context.dataStore.edit {
         it[K.INTERVAL] = m.refreshIntervalHours

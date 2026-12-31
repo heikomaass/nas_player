@@ -6,8 +6,7 @@ import de.maass.nasmixes.data.db.PlaylistKind
 import de.maass.nasmixes.data.db.TrackDao
 import de.maass.nasmixes.data.db.TrackEntity
 import de.maass.nasmixes.data.settings.MixSettings
-import de.maass.nasmixes.domain.GenreNormalizer
-import de.maass.nasmixes.domain.MixAllocation
+import de.maass.nasmixes.domain.MixPlan
 import de.maass.nasmixes.domain.MixCandidate
 import de.maass.nasmixes.domain.MixGenerator
 import de.maass.nasmixes.domain.mixCoverPaths
@@ -23,19 +22,19 @@ class MixRepository @Inject constructor(
 ) {
     private val day = 24 * 60 * 60_000L
 
-    /** Genres used for automatic mixes: the user's choice, or the 4 biggest genres. */
-    suspend fun effectiveGenres(settings: MixSettings): List<String> {
-        if (settings.selectedGenres.isNotEmpty()) return settings.selectedGenres.sorted()
-        return trackDao.genreStats().first()
-            .filter { it.genre != GenreNormalizer.UNKNOWN }
-            .take(4).map { it.genre }
-    }
+    suspend fun plan(settings: MixSettings): MixPlan = MixPlan.of(
+        stats = trackDao.genreStats().first().map { it.genre to it.totalDurationMs },
+        selected = settings.selectedGenres,
+        noOwnMix = settings.noOwnMix,
+        mixCount = settings.mixCount,
+        combinedMix = settings.combinedMix,
+    )
 
     /** Creates a new generation of automatic mixes (status PENDING). Returns the new playlist ids. */
     suspend fun generateMixes(settings: MixSettings, generation: Long): List<Long> {
-        val genres = effectiveGenres(settings)
-        val durations = trackDao.genreStats().first().associate { it.genre to it.totalDurationMs }
-        val counts = MixAllocation.allocate(genres.associateWith { durations[it] ?: 0L }, settings.mixCount)
+        val plan = plan(settings)
+        val genres = plan.genres
+        val counts = plan.ownMixes
         val usedThisRound = mutableSetOf<String>()
         val ids = mutableListOf<Long>()
         // Round by round (all first mixes, then all second ones …), so the home carousel starts varied.
@@ -48,7 +47,7 @@ class MixRepository @Inject constructor(
                 createMix(listOf(g), name, PlaylistKind.GENRE, generation, false, usedThisRound)?.let(ids::add)
             }
         }
-        if (settings.combinedMix && genres.size >= 2) {
+        if (plan.combined) {
             createMix(genres, "Dein Mix", PlaylistKind.COMBINED, generation, false, usedThisRound)?.let(ids::add)
         }
         return ids
