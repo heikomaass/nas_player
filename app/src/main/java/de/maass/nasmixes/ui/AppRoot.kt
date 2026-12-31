@@ -136,7 +136,11 @@ fun AppRoot(player: PlayerConnection, openPlayerSignal: Int) {
         }
 
         // Full-screen player sheet. Predictive back shrinks it along with the gesture (Android 14+).
-        PredictiveBackHandler(enabled = playerOpen) { events: Flow<BackEventCompat> ->
+        // Composed only while the player is open: the back dispatcher asks the most recently added
+        // callback first, so this must be (re)added on opening. Otherwise the NavHost, which
+        // re-registers its own callback when navigating, would win and pop the screen *behind*
+        // the player (e.g. the mix view) instead of closing the player.
+        if (playerOpen) PredictiveBackHandler { events: Flow<BackEventCompat> ->
             try {
                 events.collect { backProgress = it.progress }
                 playerOpen = false
