@@ -69,4 +69,25 @@ class MixGeneratorTest {
         )
         assertEquals(listOf("c"), MixGenerator(Random(1)).generate(c).map { it.id })
     }
+
+    @Test fun `balanced groups share the mix instead of the biggest dominating`() {
+        repeat(50) { seed ->
+            val r = Random(seed)
+            // 400 Dance tracks, 25 Rock tracks, 25 Jazz tracks
+            fun tracks(prefix: String, n: Int, artists: Int) = (0 until n).map {
+                MixCandidate("$prefix$it", "$prefix Artist ${it % artists}", (180_000L..300_000L).random(r))
+            }
+            val dance = tracks("dance", 400, 80); val rock = tracks("rock", 25, 10); val jazz = tracks("jazz", 25, 10)
+            val pool = dance + rock + jazz
+            val groups = listOf(dance, rock, jazz).map { g -> g.map { it.id }.toSet() }
+            val mix = MixGenerator(Random(seed)).generateBalanced(pool, groups)
+            val time = mix.groupBy { it.id.takeWhile(Char::isLetter) }.mapValues { (_, v) -> v.sumOf { it.durationMs } }
+            val total = mix.sumOf { it.durationMs }
+            assertTrue("seed $seed total $total", total in 57 * 60_000L..63 * 60_000L)
+            listOf("dance", "rock", "jazz").forEach { g ->
+                val share = (time[g] ?: 0L).toDouble() / total
+                assertTrue("seed $seed $g share $share", share in 0.2..0.47)
+            }
+        }
+    }
 }

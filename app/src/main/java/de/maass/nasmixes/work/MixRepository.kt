@@ -81,7 +81,14 @@ class MixRepository @Inject constructor(
             }
             MixCandidate(t.path, t.artist, t.durationMs, recent + if (t.path in usedThisRound) 3 else 0)
         }
-        val picked = MixGenerator().generate(candidates).mapNotNull { byPath[it.id] }
+        // Several genres ("Dein Mix", multi-genre one-off mixes): genres take turns, otherwise the
+        // biggest genre would fill almost the whole hour.
+        val picked = if (genres.size >= 2) {
+            val groups = genres.map { g -> trackDao.tracksForGenres(listOf(g)).mapTo(HashSet()) { it.path } }
+            MixGenerator().generateBalanced(candidates, groups)
+        } else {
+            MixGenerator().generate(candidates)
+        }.mapNotNull { byPath[it.id] }
         if (picked.isEmpty()) return null
         usedThisRound += picked.map { it.path }
         trackDao.markMixed(picked.map { it.path }, now)

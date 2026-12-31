@@ -353,7 +353,7 @@ flowchart TD
     A["Kandidaten des Genres"] --> B["Filtern: 30 s bis 15 min,<br/>Doppelte entfernen"]
     B --> Small{"Alles zusammen<br/>≤ 63 min?"}
     Small -- ja --> Spread
-    Small -- nein --> C["Gewichtet mischen:<br/>je öfter ein Titel in letzten Mixen war,<br/>desto weiter hinten landet er"]
+    Small -- nein --> C["Gewichtet mischen:<br/>je öfter ein Titel in letzten Mixen war,<br/>desto weiter hinten landet er.<br/>Bei mehreren Genres: jedes Genre<br/>für sich mischen, dann reihum"]
     C --> D["Der Reihe nach übernehmen, bis ≥ 57 min:<br/>• höchstens 2 Titel pro Künstler<br/>• Gesamtdauer bleibt ≤ 63 min"]
     D --> Short{"unter 57 min?"}
     Short -- "ja (zu wenige Künstler)" --> D2["Noch einmal ohne<br/>Künstler-Grenze"]
@@ -364,6 +364,8 @@ flowchart TD
     Swap --> Spread["Reihenfolge so ordnen, dass<br/>kein Künstler direkt zweimal folgt"]
     Spread --> H(["fertiger Mix"])
 ```
+
+**Mixe aus mehreren Genres** („Dein Mix“, Einmal-Mixe mit mehreren Genres) nutzen `generateBalanced`: Jedes Genre wird für sich gemischt, dann kommen die Genres reihum dran. Ohne das würde das Genre mit den meisten Titeln fast die ganze Stunde füllen, zumal die Titel kleiner Genres meist schon in deren eigenen Mixen stecken und deshalb nach hinten sortiert werden.
 
 Gibt ein Genre weniger als etwa eine Stunde Musik her, wird der Mix entsprechend kürzer.
 

@@ -18,6 +18,8 @@ data class MixCandidate(
  * - weighted random order (recently used tracks are less likely)
  * - at most [maxPerArtist] tracks per artist, never the same artist back-to-back
  * - result duration lands in [targetMs] ± [toleranceMs] whenever the pool allows it
+ * - with groups (e.g. one per genre), the groups take turns, so each is represented about equally
+ *   instead of the biggest group dominating
  */
 class MixGenerator(
     private val random: Random = Random.Default,
@@ -28,7 +30,13 @@ class MixGenerator(
     private val minTrackMs = 30_000L
     private val maxTrackMs = 15 * 60_000L
 
-    fun generate(pool: List<MixCandidate>): List<MixCandidate> {
+    fun generate(pool: List<MixCandidate>): List<MixCandidate> = generate(pool, groups = null)
+
+    /** Like [generate], but the [groups] (each a list of ids of [pool]) take turns. */
+    fun generateBalanced(pool: List<MixCandidate>, groups: List<Set<String>>): List<MixCandidate> =
+        generate(pool, groups.filter { it.isNotEmpty() }.takeIf { it.size >= 2 })
+
+    private fun generate(pool: List<MixCandidate>, groups: List<Set<String>>?): List<MixCandidate> {
         val usable = pool.filter { it.durationMs in minTrackMs..maxTrackMs }.distinctBy { it.id }
         if (usable.isEmpty()) return emptyList()
 
@@ -39,7 +47,7 @@ class MixGenerator(
             return spreadArtists(weightedShuffle(usable))
         }
 
-        val ordered = weightedShuffle(usable)
+        val ordered = if (groups == null) weightedShuffle(usable) else interleave(usable, groups)
         var picked = greedy(ordered, maxPerArtist, low, high)
         if (picked.sumOf { it.durationMs } < low) {
             // Too few artists in the pool – relax the per-artist limit.
@@ -47,6 +55,25 @@ class MixGenerator(
         }
         picked = fitWindow(picked, ordered, low, high)
         return spreadArtists(picked)
+    }
+
+    /**
+     * Shuffles each group on its own, then takes one track from each group in turn.
+     * A track in several groups counts for the first one; tracks in no group come last.
+     */
+    private fun interleave(usable: List<MixCandidate>, groups: List<Set<String>>): List<MixCandidate> {
+        val seen = mutableSetOf<String>()
+        val queues = groups.map { ids -> ArrayDeque(weightedShuffle(usable.filter { it.id in ids && seen.add(it.id) })) }
+            .filter { it.isNotEmpty() }
+        val rest = weightedShuffle(usable.filter { it.id !in seen })
+        val start = if (queues.isEmpty()) 0 else random.nextInt(queues.size) // no fixed first genre
+        val result = mutableListOf<MixCandidate>()
+        var i = start
+        while (queues.any { it.isNotEmpty() }) {
+            queues[i % queues.size].removeFirstOrNull()?.let(result::add)
+            i++
+        }
+        return result + rest
     }
 
     /** Efraimidis–Spirakis weighted random permutation. */
