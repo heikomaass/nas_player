@@ -202,6 +202,28 @@ fun SettingsScreen(
                         ) { Text(label, maxLines = 1) }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                Text("Anzahl Mixe", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Genres mit mehr Musik bekommen mehr Mixe. Jedes gewählte Genre bekommt mindestens einen.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val counts = listOf(4, 6, 8, 12)
+                Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                    counts.forEachIndexed { i, n ->
+                        ToggleButton(
+                            checked = mix.mixCount == n,
+                            onCheckedChange = { vm.setMix { copy(mixCount = n) } },
+                            shapes = when (i) {
+                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                counts.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                            },
+                            modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                        ) { Text("$n", maxLines = 1) }
+                    }
+                }
                 SwitchRow("Nur im WLAN", "Mixe werden nachts über WLAN geladen", mix.wifiOnly) { vm.setMix { copy(wifiOnly = it) } }
                 SwitchRow("Nur beim Laden", "Schont den Akku", mix.chargingOnly) { vm.setMix { copy(chargingOnly = it) } }
                 SwitchRow("„Dein Mix“", "Zusätzlicher Mix aus allen gewählten Genres", mix.combinedMix) { vm.setMix { copy(combinedMix = it) } }

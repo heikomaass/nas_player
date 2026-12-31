@@ -93,6 +93,7 @@ flowchart TB
     subgraph domain["domain/ — reine Logik, ohne Android"]
         direction LR
         MixGenerator
+        MixAllocation
         GenreNormalizer
         MixText
     end
@@ -120,7 +121,7 @@ flowchart TB
 | `data/db` | Lokale Datenbank: Titel, Genres, Playlists | `Entities.kt`, `Daos.kt`, `AppDatabase.kt` |
 | `data/smb` | Zugriff auf die Samba-Freigabe, Verschlüsselungsprüfung, Netzwerk-Berechtigung | `SmbSource.kt`, `SmbMediaDataSource.kt`, `LocalNetworkAccess.kt` |
 | `data/settings` | Einstellungen und verschlüsseltes Passwort | `SettingsRepository.kt`, `CredentialCipher.kt` |
-| `domain` | Mix-Algorithmus und Genre-Erkennung, ohne Android-Abhängigkeiten (Unit-Tests) | `MixGenerator.kt`, `GenreNormalizer.kt`, `MixText.kt` |
+| `domain` | Mix-Algorithmus, Verteilung der Mixe auf Genres und Genre-Erkennung, ohne Android-Abhängigkeiten (Unit-Tests) | `MixGenerator.kt`, `MixAllocation.kt`, `GenreNormalizer.kt`, `MixText.kt` |
 | `work` | Sync-Ablauf, Scannen, Herunterladen, Playlists bearbeiten, Likes | `SyncWorker.kt`, `LibraryScanner.kt`, `Downloader.kt`, `MixRepository.kt`, `PlaylistEditor.kt`, `LikesRepository.kt` |
 | `playback` | Player-Dienst, Verbindung der Oberfläche zum Player, Ersatz-Cover | `PlaybackService.kt`, `PlayerConnection.kt`, `ActiveQueue.kt`, `PlaceholderArt.kt` |
 | `ui` | Bildschirme, ViewModels, Gesten, Theme | `AppRoot.kt`, `*Screen.kt`, `*ViewModel.kt` |
@@ -249,7 +250,7 @@ erDiagram
 
 | Art | Entsteht durch | Wird bei der Neuerstellung ersetzt? |
 |---|---|---|
-| `GENRE` | Sync: ein Mix pro gewähltem Genre | ja, außer angepinnt |
+| `GENRE` | Sync: ein oder mehrere Mixe pro gewähltem Genre, je nach Musikmenge | ja, außer angepinnt |
 | `COMBINED` | Sync: „Dein Mix“ aus allen gewählten Genres | ja, außer angepinnt |
 | `CUSTOM` | „Mix erstellen“ auf dem Genres-Bildschirm | nein |
 | `LIKES` | Herz-Button, eine Playlist pro Kalendermonat | nein |
@@ -295,7 +296,8 @@ sequenceDiagram
     end
 
     W->>M: generateMixes(Einstellungen, neue Generation)
-    loop pro Genre (+ „Dein Mix“)
+    M->>M: MixAllocation: Mixe pro Genre nach Musikmenge
+    loop pro geplantem Mix (+ „Dein Mix“)
         M->>DB: Kandidaten des Genres
         M->>G: generate(Kandidaten)
         G-->>M: Titelliste ≈ 60 min
@@ -318,6 +320,24 @@ sequenceDiagram
     W->>D: cleanup()
     Note over D: löscht Dateien ohne Playlist,<br/>außer Titel in der laufenden Warteschlange
 ```
+
+### Wie viele Mixe pro Genre?
+
+Die Zahl der Mixe pro Neuerstellung ist einstellbar (4, 6, 8 oder 12, Standard 8). `MixAllocation` (in `domain/`, mit Unit-Tests) verteilt sie nach der Musikmenge der Genres:
+
+1. Jedes gewählte Genre mit Musik bekommt einen Mix, auch wenn das die Zahl übersteigt.
+2. Die übrigen Mixe werden einzeln vergeben, jeweils an das Genre mit der meisten Musik pro bisherigem Mix (D'Hondt-Verfahren, wie bei der Sitzverteilung im Parlament).
+3. Ein Genre bekommt höchstens so viele Mixe, wie es volle Stunden Musik hat. So wiederholen sich die Titel nicht einfach.
+
+```mermaid
+xychart-beta
+    title "Beispiel: 8 Mixe, Dance 40 Std., Rock 5 Std., Jazz 3 Std."
+    x-axis ["Dance", "Rock", "Jazz"]
+    y-axis "Mixe" 0 --> 7
+    bar [6, 1, 1]
+```
+
+Die Mixe werden reihum angelegt (erst alle ersten, dann alle zweiten …), dadurch ist der Anfang des Karussells auf der Startseite gemischt. Titel, die in dieser Runde schon verwendet wurden, landen weiter hinten, „Dance Mix 2“ unterscheidet sich also von „Dance Mix“.
 
 ### Der Mix-Algorithmus
 
@@ -522,4 +542,4 @@ flowchart LR
 | Hintergrund | WorkManager, Live Updates (`ProgressStyle`) für den Fortschritt |
 | Netzwerk | smbj 0.15 (SMB 2/3) |
 | Abhängigkeiten | Hilt 2.61 |
-| Tests | JUnit für `MixGenerator` und `GenreNormalizer` (`app/src/test/`) |
+| Tests | JUnit für `MixGenerator`, `MixAllocation` und `GenreNormalizer` (`app/src/test/`) |

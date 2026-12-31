@@ -37,6 +37,8 @@ data class MixSettings(
     val wifiOnly: Boolean = true,
     val chargingOnly: Boolean = false,
     val combinedMix: Boolean = true,
+    /** Number of genre mixes per refresh; distributed by how much music each genre has. */
+    val mixCount: Int = 8,
 )
 
 data class LibraryStatus(
@@ -64,6 +66,7 @@ class SettingsRepository @Inject constructor(
         val WIFI = booleanPreferencesKey("wifi_only")
         val CHARGING = booleanPreferencesKey("charging_only")
         val COMBINED = booleanPreferencesKey("combined_mix")
+        val MIX_COUNT = intPreferencesKey("mix_count")
         val LAST_SCAN = longPreferencesKey("last_scan")
         val LAST_REFRESH = longPreferencesKey("last_refresh")
         val LAST_ERROR = stringPreferencesKey("last_error")
@@ -81,6 +84,7 @@ class SettingsRepository @Inject constructor(
             wifiOnly = it[K.WIFI] ?: true,
             chargingOnly = it[K.CHARGING] ?: false,
             combinedMix = it[K.COMBINED] ?: true,
+            mixCount = it[K.MIX_COUNT] ?: 8,
         )
     }
 
@@ -126,6 +130,7 @@ class SettingsRepository @Inject constructor(
         it[K.WIFI] = m.wifiOnly
         it[K.CHARGING] = m.chargingOnly
         it[K.COMBINED] = m.combinedMix
+        it[K.MIX_COUNT] = m.mixCount
     }
 
     suspend fun markScanned() = context.dataStore.edit {
